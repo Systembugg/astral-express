@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { damp } from './util.js';
 
 /* One bad pixel (0/0 on an edge-on triangle) would spread through bloom and the reflection probes. Guard at the source. */
@@ -23,9 +24,11 @@ export class Gfx {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(46, 1, .07, 9000); this.scale = 1; this.ft = 16;
     const opt = { type: THREE.HalfFloatType, format: THREE.RGBAFormat };
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: this.q.msaa }); this.rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    this.comp = new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false }); this.ao = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+    // Avoid MSAA HalfFloat + DepthTexture resolve flicker on hybrid/ANGLE GPUs; use SMAA pass instead.
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { ...opt, samples: 0 }); this.rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.comp = new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false }); this.aa = new THREE.WebGLRenderTarget(4, 4, { ...opt, depthBuffer: false }); this.ao = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .5, .55, .9);
+    this.smaa = new SMAAPass(); this.smaa.renderToScreen = false;
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     const depth = { tD: { value: this.rt.depthTexture }, iP: { value: new THREE.Matrix4() }, P: { value: new THREE.Matrix4() }, res: { value: new THREE.Vector2() } };
     const VP = 'uniform sampler2D tD;uniform mat4 iP,P;uniform vec2 res;vec3 vp(vec2 u){vec4 p=iP*vec4(vec3(u,texture2D(tD,u).r)*2.-1.,1.);return p.xyz/p.w;}';
@@ -46,15 +49,17 @@ export class Gfx {
   }
   resize() {
     const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio * (this.q.px < 1 ? this.q.px : 1), this.q.px) * this.scale; this.r.setPixelRatio(p); this.r.setSize(w, h, false); const W = Math.max(2, Math.floor(w * p)), H = Math.max(2, Math.floor(h * p));
-    this.rt.setSize(W, H); this.comp.setSize(W, H); this.ao.setSize(W >> 1, H >> 1); this.bloom.setSize(W * this.q.bloom * 2, H * this.q.bloom * 2); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = W; this.H = H; this.pr = p; this.onresize?.();
+    this.rt.setSize(W, H); this.comp.setSize(W, H); this.aa.setSize(W, H); this.ao.setSize(W >> 1, H >> 1); this.bloom.setSize(W * this.q.bloom * 2, H * this.q.bloom * 2); this.smaa.setSize(W, H); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.W = W; this.H = H; this.pr = p; this.onresize?.();
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.qs, this.qc); }
   render(dt, { ao = 0, bloom = .5, thr = .9 } = {}) {
     const r = this.r; r.info.reset(); this.camera.updateMatrixWorld(); r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.camera);
     const useAO = this.q.ao && ao > 0; if (useAO) { const u = this.mAO.uniforms; u.P.value.copy(this.camera.projectionMatrix); u.iP.value.copy(this.camera.projectionMatrixInverse); u.res.value.set(this.W, this.H); this.mComp.uniforms.ar.value.set(2 / this.W, 2 / this.H); this.pass(this.mAO, this.ao); }
     this.mComp.uniforms.k.value = useAO ? ao : 0; this.pass(this.mComp, this.comp);
-    this.bloom.strength = bloom; this.bloom.threshold = thr; this.bloom.render(r, null, this.comp, dt, false); this.f.time.value += dt; this.pass(this.mFin, null);
+    this.bloom.strength = bloom; this.bloom.threshold = thr; this.bloom.render(r, null, this.comp, dt, false);
+    if (this.q.msaa > 0) { this.smaa.render(r, this.aa, this.comp, dt, false); this.f.t.value = this.aa.texture; } else { this.f.t.value = this.comp.texture; }
+    this.f.time.value += dt; this.pass(this.mFin, null);
   }
-  /** Dynamic resolution. */
-  adapt(dt) { if (this.lock || document.hidden || dt > .2) return; this.ft = damp(this.ft, dt * 1000, 1.2, dt); this.cool = (this.cool ?? 4) - dt; if (this.cool > 0) return; let s = this.scale; if (this.ft > 25 && s > .5) s = Math.max(.5, s * .88); else if (this.ft < 14 && s < 1) s = Math.min(1, s * 1.06); if (Math.abs(s - this.scale) > .01) { this.scale = s; this.resize(); this.cool = 2.5; } }
+  /** Dynamic resolution (gentle hysteresis to avoid mid-play resize flicker). */
+  adapt(dt) { if (this.lock || document.hidden || dt > .2) return; this.ft = damp(this.ft, dt * 1000, 1.2, dt); this.cool = (this.cool ?? 6) - dt; if (this.cool > 0) return; let s = this.scale; if (this.ft > 40 && s > .6) s = Math.max(.6, s * .9); else if (this.ft < 13 && s < 1) s = Math.min(1, s * 1.05); if (Math.abs(s - this.scale) > .05) { this.scale = s; this.resize(); this.cool = 6; } }
 }
