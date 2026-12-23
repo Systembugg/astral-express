@@ -4,7 +4,7 @@ import { PATH_GLSL, TRAIN_END } from '../core/sim.js';
 
 // The star-rail wake: every particle lives in the vertex shader, riding the same path texture the coaches follow.
 const HEAD = /* glsl */`
-uniform float uTime,uFlow,uSpeed,uEnergy,uScale,uWarp,uInside;
+uniform float uTime,uFlow,uSpeed,uEnergy,uScale,uWarp,uInside,uDens,uBoost;
 varying vec2 vUv;varying vec3 vCol;varying float vA;
 ${NOISE}${PATH_GLSL}
 vec3 wake(float s){ // gold at the engine → white → violet at the tail
@@ -25,7 +25,7 @@ const base = { transparent: true, depthWrite: false, blending: THREE.AdditiveBle
 
 export class Stream {
   constructor(sim, q) {
-    this.group = new THREE.Group(); const U = this.u = { uPath: { value: sim.tex }, uTime: { value: 0 }, uFlow: { value: 0 }, uSpeed: { value: 0 }, uEnergy: { value: 1 }, uScale: { value: 1 }, uWarp: { value: 0 }, uInside: { value: 0 } };
+    this.group = new THREE.Group(); const U = this.u = { uPath: { value: sim.tex }, uTime: { value: 0 }, uFlow: { value: 0 }, uSpeed: { value: 0 }, uEnergy: { value: 1 }, uScale: { value: 1 }, uWarp: { value: 0 }, uInside: { value: 0 }, uDens: { value: .4 }, uBoost: { value: 0 } };
     const L = 400;
     // 1 ── spark streaks (reference 1)
     const sparks = new THREE.ShaderMaterial({ ...base, uniforms: U, fragmentShader: FRAG, vertexShader: HEAD + /* glsl */`
@@ -33,7 +33,7 @@ export class Stream {
       vec3 place(float s,vec4 h){
         float a=smoothstep(-14.,6.,s),b=smoothstep(10.,200.,s);
         float side=(h.y-.5)*2.;side=sign(side)*pow(abs(side),1.35);
-        float w=mix(1.2,mix(4.6,8.5,b),a),d=mix(.6,mix(4.2,6.5,b),a);
+        float w=mix(1.2,mix(4.6,8.5,b),a)*(1.+.5*uBoost*a),d=mix(.6,mix(4.2,6.5,b),a)*(1.+.35*uBoost);
         float depth=pow(h.z,1.7);
         vec3 o=vec3(side*w,.72-depth*d*(1.-.45*side*side),0.);
         float outw=smoothstep(2.6,4.5,abs(o.x));o.y+=outw*(1.4*h.w+.9*sin(s*.08-uTime*.9+h.w*6.));
@@ -55,6 +55,7 @@ export class Stream {
         float near=smoothstep(.3,3.,-va.z/uScale);
         vA=(.55+2.6*pow(seed.y*13.1-floor(seed.y*13.1),6.))*tw*uEnergy*smoothstep(L-14.,L*.55,s)*smoothstep(-14.,-6.,s)*near*min(1.,(.012*uScale)/px*1.6+.35);
         vCol=wake(s)*1.5;
+        float gate=fract(seed.x*917.3+seed.w*53.7);vA*=smoothstep(uDens,uDens-.06,gate)*(1.+uBoost*.35);if(gate>uDens)p=vec4(2.,2.,2.,0.);
         if(insideHull(wa))p=vec4(2.,2.,2.,0.);
         gl_Position=projectionMatrix*p;}` });
     this.sparks = new THREE.Mesh(quads(q.sparks, true), sparks);
@@ -76,6 +77,7 @@ export class Stream {
         float edge=1.-pow(abs(v),4.),n=vn(vec3(s*.12-wv*.05,v*2.,fl*7.+uTime*.2));
         vCol=mix(wake(s),vec3(1.,.36,.86),smoothstep(.52,.8,n)*smoothstep(35.,90.,s))*1.5;
         vA=edge*(.25+1.1*n)*uEnergy*smoothstep(${(L - 8).toFixed(1)},220.,s)*smoothstep(-8.,2.,s)*min(1.,.026*uScale/px+.25)*smoothstep(.4,3.,-p.z/uScale);
+        float gt=h21(vec2(float(id)*1.37,fl*17.));if(gt>uDens*1.25)p=vec4(2.,2.,2.,0.);
         if(insideHull(wp))p=vec4(2.,2.,2.,0.);
         gl_Position=projectionMatrix*p;}` });
     this.sheets = new THREE.Mesh(quads(NU * NV * NS), sheet);
@@ -92,5 +94,5 @@ export class Stream {
     this.rail = new THREE.Mesh(g, rail);
     for (const m of [this.rail, this.sheets, this.sparks]) { m.frustumCulled = false; m.renderOrder = 5; this.group.add(m); }
   }
-  update(sim, inside, scale) { const u = this.u; u.uTime.value = sim.time; u.uFlow.value = sim.flow; u.uSpeed.value = sim.speed; u.uEnergy.value = .5 + .5 * Math.min(1, sim.speed / 45) + sim.boost * .5 + sim.warp; u.uScale.value = scale; u.uWarp.value = sim.warp; u.uInside.value = inside; }
+  update(sim, inside, scale) { const u = this.u; u.uTime.value = sim.time; u.uFlow.value = sim.flow; u.uSpeed.value = sim.speed; u.uEnergy.value = (.5 + .5 * Math.min(1, sim.speed / 45)) * (1 - sim.calm * .72) + sim.boost * .45 + sim.warp * .5; u.uBoost.value = sim.boost; u.uDens.value = Math.min(1.05, (.07 + .33 * Math.min(1, sim.speed / 50) + .65 * Math.min(1, Math.max(0, sim.speed - 50) / 190)) * (1 - sim.calm * .6)); u.uScale.value = scale; u.uWarp.value = sim.warp; u.uInside.value = inside; }
 }

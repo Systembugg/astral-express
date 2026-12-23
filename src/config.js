@@ -1,8 +1,8 @@
 /** Rename the train here; nameplates, title and menus all follow. */
 export const NAME = 'Meridian Express';
-// The consist: locomotive + ten coaches.
+// The consist: locomotive + thirteen coaches. The garage always rides last.
 export const CARS = [
-  { id: 'loco', name: 'Bridge & Engine', sub: 'Forward command', tint: 0xffc070 },
+  { id: 'loco', name: 'Bridge & Engine', sub: 'Helm and Star Engine', tint: 0xffc070 },
   { id: 'parlor', name: 'Parlor Car', sub: 'Lounge, bar, phonograph', tint: 0xffc27a },
   { id: 'dining', name: 'Grand Dining', sub: 'Restaurant and kitchen', tint: 0xffb866 },
   { id: 'cabins', name: 'Sleeper Cabins', sub: 'Six private compartments', tint: 0xffc890 },
@@ -12,6 +12,9 @@ export const CARS = [
   { id: 'onsen', name: 'Onsen Garden', sub: 'Hot spring conservatory', tint: 0x9affd8 },
   { id: 'library', name: 'Archive', sub: 'Library and star orrery', tint: 0xffc27a },
   { id: 'club', name: 'Nova Club', sub: 'Dance floor and arcade', tint: 0xc58bff },
+  { id: 'aquarium', name: 'Abyssal Aquarium', sub: 'A glass tunnel under a living sea', tint: 0x6fd8ff },
+  { id: 'market', name: 'Lantern Street', sub: 'Night market in the rain', tint: 0xff9a5c },
+  { id: 'aurora', name: 'Aurora Forest', sub: 'Snowfall, firs and a frozen lake', tint: 0x9fe8d8 },
   { id: 'garage', name: 'Garage', sub: 'Vehicle deck', tint: 0xcfe4ff },
 ];
 export const WORLDS = [

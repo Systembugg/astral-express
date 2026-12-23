@@ -4,7 +4,7 @@ import { V, clamp, damp } from '../core/util.js';
 /** First-person walker with AABB collision, multi-level floors, seats and zoom. */
 export class Player {
   constructor(ctx) { this.ctx = ctx; this.p = V(0, 0, 0); this.vel = V(); this.yaw = 0; this.pitch = 0; this.eye = 1.68; this.bob = 0; this.seat = null; this.fov = 62; this.zoom = 0; this.enabled = false; this.k = {}; this.joy = { x: 0, y: 0 }; this.stepA = 0; }
-  sit(s, cb) { this.seat = s; this.from = this.cam?.clone(); this.st = 0; this.targetYaw = s.yaw; this.y0 = this.yaw; let d = ((s.yaw - this.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; this.dy = d; this.p0 = this.pitch; cb?.(); this.ctx.ui.hint(s.lie ? 'Move or press E to get up' : 'Move or press E to stand'); }
+  sit(s, cb) { this.seat = s; this.from = this.cam?.clone(); this.st = 0; this.targetYaw = s.yaw; this.y0 = this.yaw; let d = ((s.yaw - this.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; this.dy = d; this.p0 = this.pitch; cb?.(); this.ctx.ui.hint(s.lie ? 'Walk or press Q to get up' : 'Walk or press Q to stand up'); }
   stand() { const s = this.seat; if (!s) return; this.seat = null; this.p.copy(s.exit); s.onStand?.(); this.ctx.ui.hint(''); }
   update(dt, rooms, colliders, floorAt) {
     const k = this.k, f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) - this.joy.y, r = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0) + this.joy.x; const mv = Math.min(1, Math.hypot(f, r));
@@ -18,5 +18,5 @@ export class Player {
     this.cam = V(this.p.x + cy * bx, this.p.y + this.eye + by, this.p.z - sy * bx);
   }
   look(dx, dy) { const s = .0022 * (this.ctx.settings?.sens ?? 1) * (this.fov / 62); this.yaw -= dx * s; this.pitch = clamp(this.pitch - dy * s, -1.45, 1.45); }
-  apply(cam, dt, sway) { const F = this.ctx.fovOverride ?? (this.zoom ? 26 : 64); this.fov = damp(this.fov, F, 9, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.position.copy(this.cam); cam.up.set(0, 1, 0); const cp = Math.cos(this.pitch); cam.lookAt(this.cam.x + Math.sin(this.yaw) * cp, this.cam.y + Math.sin(this.pitch), this.cam.z + Math.cos(this.yaw) * cp); cam.rotateZ(sway); }
+  apply(cam, dt, sway) { const F = (this.ctx.fovOverride ?? (this.zoom ? 26 : 64)) + (this.ctx.fovAdd || 0); this.fov = damp(this.fov, F, 9, dt); cam.fov = this.fov; cam.updateProjectionMatrix(); cam.position.copy(this.cam); cam.up.set(0, 1, 0); const cp = Math.cos(this.pitch); cam.lookAt(this.cam.x + Math.sin(this.yaw) * cp, this.cam.y + Math.sin(this.pitch), this.cam.z + Math.cos(this.yaw) * cp); cam.rotateZ(sway); }
 }

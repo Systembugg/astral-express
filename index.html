@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Meridian Express</title>
-<meta name="description" content="A flying star-rail express in three.js: eleven walkable cars, live engine, autopilot and warp.">
+<meta name="description" content="A flying star-rail express in three.js: fourteen walkable cars, live engine, autopilot and warp.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0b10'/%3E%3Cpath d='M16 4l3.2 9.2L28 16l-8.8 2.8L16 28l-3.2-9.2L4 16l8.800-2.800z' fill='%23e9b04a'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/jost-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -20,7 +20,9 @@
   <nav class="tools">
     <button data-do="board" id="b-board">Board</button>
     <button data-do="camera" id="b-cam">Camera</button>
-    <button data-do="nav">Navigate</button>
+    <button data-do="warp">Warp</button>
+    <button data-do="dock" id="b-dock">Depart</button>
+    <button data-do="nav">Chart</button>
     <button data-do="sound" id="b-sound">Sound</button>
     <button data-do="settings">Settings</button>
     <button data-do="help">Controls</button>
@@ -34,6 +36,7 @@
 </div>
 
 <button id="prompt"><kbd>E</kbd><span><b id="p-label"></b><i id="p-sub"></i></span></button>
+<button id="stand" data-do="stand"><kbd>Q</kbd><span><b>Stand up</b></span></button>
 <div id="hint" role="status"></div>
 <div id="toast" role="status"></div>
 <div id="arrive"></div>
@@ -45,7 +48,7 @@
 <div id="intro">
   <div class="mark">
     <h1>Meridian Express</h1>
-    <p>Ten coaches, one engine, and no fixed horizon.</p>
+    <p>Thirteen coaches, one engine, and no fixed horizon.</p>
     <div class="load"><i id="lbar"></i></div>
     <button id="start" disabled>Loading</button>
   </div>

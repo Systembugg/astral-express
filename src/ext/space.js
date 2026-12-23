@@ -14,7 +14,7 @@ export class Space {
       vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: `varying vec3 d;uniform vec3 a,b,c;uniform float seed;${NOISE}
       void main(){vec3 p=normalize(d);vec3 q=p*2.1+seed;float w=fbm(q*1.3+3.,5);float n=fbm(q+vec3(w*1.6),6),m=fbm(q*2.3-vec3(w*1.1)+9.,6);
-       float band=exp(-pow(dot(p,normalize(vec3(.35,.8,-.5)))*2.4,2.));float dust=smoothstep(.45,.75,fbm(q*3.1+w*2.,6));
+       float band=exp(-pow(abs(dot(p,normalize(vec3(.35,.8,-.5)))*2.4),2.));float dust=smoothstep(.45,.75,fbm(q*3.1+w*2.,6));
        vec3 col=a*.35+b*pow(smoothstep(.42,.85,n),1.8)*(.35+1.5*band)*.9+c*pow(smoothstep(.45,.9,m),1.6)*(.5+band)*1.1;
        col*=1.-.75*dust*band;
        // unresolved star field
@@ -60,7 +60,7 @@ export class Space {
          vec3 cg=q*300.,ci=floor(cg);float g=step(.72,h31(ci))*smoothstep(.42,.08,length(fract(cg)-.5))*smoothstep(.45,.62,fbm(q*8.+4.,5));em=mix(vec3(1.,.72,.35),vec3(1.,.4,.8),b)*g*4.*(1.-lit*.9);}
        else{float w=fbm(q*vec3(2.,4.,2.)+3.,5);float a=fbm(vec3(q.x*2.+w*2.4,q.y*9.+w*2.4,q.z*2.)+vec3(time*.003,0,0),6);float v=fbm(q*14.+a*3.,5);alb=mix(vec3(.05,.20,.24),vec3(.55,.86,.82),smoothstep(.28,.72,a));alb=mix(alb,vec3(.95,1.,.96),smoothstep(.58,.8,v)*.45);alb*=.65+.7*v;float l=pow(vn(q*18.+time*.9),22.);em=vec3(.6,.9,1.)*l*3.*(1.-lit);}
        vec3 c=alb*sunc*lit*1.55;vec3 H=normalize(sun+vd);c+=sunc*spec*(pow(max(dot(N,H),0.),70.)*1.7+pow(max(dot(N,H),0.),9.)*.10)*lit;
-       float rim=pow(1.-mu,3.2);float tw=smoothstep(-.28,.3,ndl);c=mix(c,atm*1.5*tw,clamp(rim*.95+.045,0.,1.)*tw);c+=vec3(1.,.42,.16)*exp(-pow((ndl-.03)/.09,2.))*.055*(1.-cl*.3);
+       float rim=pow(1.-mu,3.2);float tw=smoothstep(-.28,.3,ndl);c=mix(c,atm*1.5*tw,clamp(rim*.95+.045,0.,1.)*tw);c+=vec3(1.,.42,.16)*exp(-pow(abs((ndl-.03)/.09),2.))*.055*(1.-cl*.3);
        gl_FragColor=vec4((c+em)*dim,1.);}` }));
     this.planet.position.copy(C); this.planet.renderOrder = -7; this.sky.add(this.planet);
     const shell = new THREE.Mesh(new THREE.SphereGeometry(R * 1.1, 96, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, uniforms: U, vertexShader: 'varying vec3 l;void main(){l=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -68,7 +68,7 @@ export class Space {
     shell.position.copy(C); shell.renderOrder = -6; this.sky.add(shell);
     // moon
     const M = V(-2300, 520, 1500); this.moon = new THREE.Mesh(new THREE.SphereGeometry(330, 64, 48), new THREE.ShaderMaterial({ uniforms: { sun: { value: this.sunDir }, c: { value: col('#888') }, dim: this.dim, time: this.time }, vertexShader: 'varying vec3 n;void main(){n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 n;uniform vec3 sun,c;uniform float dim;${NOISE}float hh(vec3 q){float h=fbm(q*2.,5);for(int k=0;k<3;k++){float s=3.+float(k)*5.;vec3 i=floor(q*s),f=fract(q*s)-.5;float r=length(f-(vec3(h31(i),h31(i+4.),h31(i+9.))-.5)*.5);float R=.12+.2*h31(i+2.);h+=(smoothstep(R*.6,R,r)-1.)*.22/float(k+1)*step(.35,h31(i+6.))+exp(-pow((r-R)/.05,2.))*.07;}return h;}
+      fragmentShader: `varying vec3 n;uniform vec3 sun,c;uniform float dim;${NOISE}float hh(vec3 q){float h=fbm(q*2.,5);for(int k=0;k<3;k++){float s=3.+float(k)*5.;vec3 i=floor(q*s),f=fract(q*s)-.5;float r=length(f-(vec3(h31(i),h31(i+4.),h31(i+9.))-.5)*.5);float R=.12+.2*h31(i+2.);h+=(smoothstep(R*.6,R,r)-1.)*.22/float(k+1)*step(.35,h31(i+6.))+exp(-pow(abs((r-R)/.05),2.))*.07;}return h;}
        void main(){vec3 N=normalize(n);float h=hh(N);vec3 t=normalize(cross(N,vec3(.1,1.,.2))),b=cross(N,t);float e=.006;vec3 g=t*(hh(N+t*e)-h)+b*(hh(N+b*e)-h);vec3 M=normalize(N-g/e*.10);float l=max(dot(M,sun),0.)*smoothstep(-.05,.25,dot(N,sun));gl_FragColor=vec4(c*(.55+.7*h)*(l*1.7+.012)*dim,1.);}` }));
     this.moon.position.copy(M); this.moon.renderOrder = -7; this.sky.add(this.moon);
     const rg = new THREE.RingGeometry(470, 760, 160, 1); this.ring = new THREE.Mesh(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: col('#aaa') }, dim: this.dim }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;uniform vec3 c;uniform float dim;${NOISE}void main(){float r=(length(p)-470.)/290.;float d=.25+.75*vn(vec3(r*42.,1.,2.));d*=smoothstep(0.,.06,r)*smoothstep(1.,.85,r)*(1.-smoothstep(.02,.0,abs(r-.62)));gl_FragColor=vec4(c*dim*1.1,d*.62);}` }));
@@ -93,13 +93,39 @@ export class Space {
        if(uInside>.5&&abs(w.x)<uInside&&w.y>-.6&&w.y<10.)r=vec4(2.,2.,2.,0.);gl_Position=projectionMatrix*r;}`,
       fragmentShader: 'varying vec2 u;varying float a;uniform float dim;void main(){gl_FragColor=vec4(vec3(.72,.84,1.)*a*(1.-u.x*u.x)*exp(-u.y*u.y*3.),1.);}' })); this.dust.frustumCulled = false; this.dust.renderOrder = 6; this.near.add(this.dust);
   }
+  /** The jump: a direction-space tunnel (no geometry to give it away). Streaks and gas lie on nested cylinders around the line of flight. */
   buildWarp() {
-    const g = new THREE.CylinderGeometry(120, 120, 2400, 64, 1, true); g.rotateX(Math.PI / 2);
-    this.wu = { k: { value: 0 }, time: this.time, c1: { value: col('#ffc46b') }, c2: { value: col('#8a6bff') } };
-    this.tunnel = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: this.wu, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 p;uniform float k,time;uniform vec3 c1,c2;${NOISE}void main(){float a=atan(p.y,p.x);float z=p.z;float L=0.;for(int i=0;i<3;i++){float f=float(i);float n=60.+f*70.;float id=floor(a/6.2831853*n+f*.3);float r=h11(id+f*91.);float s=fract(z*(.0009+.0006*r)+time*(.9+1.5*r)+r*9.);float x=fract(a/6.2831853*n+f*.3)-.5;L+=pow(s,7.)*exp(-x*x*(26.))*step(.45,r)*(1.3-.3*f);}
-       vec3 ca=vec3(cos(a),sin(a),0.);float n=fbm(vec3(ca.xy*2.2,z*.004+time*1.6),5);float n2=fbm(vec3(ca.xy*5.,z*.009+time*3.),4);vec3 c=mix(c2,c1,smoothstep(.35,.7,n));float e=smoothstep(1200.,300.,abs(z));
-       vec3 o=c*(pow(n,2.4)*1.5+pow(n2,4.)*2.4)+vec3(1.,.95,.88)*L*2.3;o+=vec3(1.,.9,.75)*pow(abs(z)/1200.,3.)*1.4;gl_FragColor=vec4(o*k,1.);}` }));
+    this.wu = { open: { value: 0 }, exit: { value: 0 }, charge: { value: 0 }, run: { value: 0 }, time: this.time };
+    this.tunnel = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 32), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, side: THREE.BackSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: this.wu, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `precision highp float;varying vec3 p;uniform float open,exit,charge,run,time;${NOISE}
+      float hs(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
+      // one shell of light streaks: N lanes round the axis, each with stars drawn out along the line of flight
+      float streak(float a,float z,float pw,float N,float dens,float len,float sp,float sd,out float hue){
+        float u=a*.159154943*N;float id=mod(floor(u),N);float x=fract(u)-.5;float h=hs(vec2(id,sd));hue=hs(vec2(id,sd+4.));float per=9.+16.*hs(vec2(id,sd+2.));
+        float q=(z+run*sp*(.75+.5*h))/per+h*17.;float k=floor(q),f=fract(q);float on=step(1.-dens,hs(vec2(id+k*7.3,sd+9.)));float L=len*(.35+.65*hs(vec2(k,id+sd)));
+        float body=smoothstep(0.,.03,f)*smoothstep(L,L*.15,f);float w=.09+.16*pow(hs(vec2(id+k,sd+5.)),3.);float aa=pw*N*.159;float W=max(w,aa*.7);float jx=(hs(vec2(k,id+3.))-.5)*.5;
+        return on*body*exp(-pow(abs((x-jx)/W),2.)*2.2)*min(1.,w/W)*(.35+1.9*pow(hs(vec2(id+k*3.1,sd+1.)),4.));}
+      void main(){vec3 d=normalize(p);float rho=length(d.xy)+1e-4;float th=atan(rho,d.z);float a=atan(d.y,d.x)+3.14159265;float z=d.z/rho;
+       vec3 dx=dFdx(d),dy=dFdy(d);float pw=(length(dx)+length(dy))*.5/rho;
+       float fwd=smoothstep(-1.2,2.5,z);float far=exp(-max(z,0.)*.055);
+       vec3 col=vec3(0.);float h;float amt=mix(charge*charge*.5,1.,open);float len=mix(.05+.5*charge*charge,.8,open);
+       float s1=streak(a,z*2.2,pw,90.,.30,len,26.,1.,h);col+=s1*mix(vec3(.55,.75,1.),vec3(1.,.96,.9),h)*1.5;
+       float s2=streak(a+.02,z*4.5,pw,170.,.34,len,34.,2.,h);col+=s2*mix(vec3(.35,.6,1.),vec3(.85,.9,1.),h)*1.0;
+       float s3=streak(a+.05,z*9.,pw,300.,.36,len,40.,3.,h);col+=s3*mix(vec3(.45,.4,1.),vec3(.6,.85,1.),h)*.7;
+       col*=amt*(.25+.75*fwd)*(.25+.75*far);
+       if(open>.001){vec2 c=vec2(cos(a),sin(a));float zz=clamp(z,-6.,14.);float tw=zz*.10+run*.10;mat2 R=mat2(cos(tw),-sin(tw),sin(tw),cos(tw));vec2 cr=R*c;
+        float w1=fbm(vec3(cr*1.5,zz*.42+run*1.7),5);float g1=fbm(vec3(cr*2.6+w1*1.4,zz*.75+run*3.1),5);float g2=fbm(vec3(cr*6.5,zz*1.5+run*5.5+w1*2.),4);
+        float fil=pow(1.-abs(g1*2.-1.),7.);float gas=smoothstep(.36,.86,g1)*(.35+.9*g2);
+        vec3 deep=vec3(.010,.018,.060),blue=vec3(.05,.20,.62),cy=vec3(.30,.72,1.),vi=vec3(.30,.14,.70);
+        vec3 wall=deep+mix(vi,blue,smoothstep(.3,.62,w1))*gas*.75+cy*fil*(.10+.42*g2)+vec3(.9,.95,1.)*pow(g2*fil,2.5)*1.3;
+        float depthFog=smoothstep(3.5,11.,z);wall=mix(wall,vec3(.16,.38,.85),depthFog*.55);wall*=mix(.32,1.,fwd)*(1.+.12*sin(run*4.+z*.6));
+        // the far light: soft, off-white, with a faint breathing halo – never a disc
+        float core=exp(-th*th*260.)*2.6+exp(-th*15.)*1.25+exp(-th*4.2)*.24;float rays=.75+.5*vn(vec3(c*5.,run*1.2));vec3 lum=mix(vec3(.45,.72,1.),vec3(1.,.985,.96),exp(-th*18.))*core*rays;
+        col=col+(wall+lum)*open;}
+       float R0=open*3.7-.02,edge=smoothstep(R0,R0-.5,th)*step(.001,open);float hole=exit*3.7;float cut=smoothstep(hole-.02,hole+.30+.25*exit,th);
+       float rimI=exp(-pow(abs((th-R0)/.13),2.))*(1.-smoothstep(.75,1.,open))*step(.001,open),rimO=exp(-pow(abs((th-hole-.12)/.12),2.))*smoothstep(0.,.05,exit)*(1.-smoothstep(.6,1.,exit));
+       float al=edge*cut;float lead=(1.-edge)*cut;vec3 pre=col*(al+lead*step(open,.999)*(1.-step(.001,exit)));
+       pre+=vec3(.45,.7,1.)*(rimI*1.6+rimO*1.5);gl_FragColor=vec4(pre,al);}` }));
     this.tunnel.renderOrder = -5; this.tunnel.frustumCulled = false; this.tunnel.visible = false;
   }
   set(i) { // configure a destination and bake its sky
@@ -117,12 +143,12 @@ export class Space {
     const t = pmrem.fromScene(s, 0, .1, 200).texture; s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.envDirty = false; return t;
   }
   update(dt, sim, camPos, inside, scale) {
-    this.time.value += dt; this.pu.spin.value += dt * .0035; this.dim.value = 1 - smooth(sim.warp) * .97; this.wu.k.value = smooth(sim.warp); this.tunnel.visible = sim.warp > .01; this.near.visible = sim.warp < .9 || true;
+    this.time.value += dt; this.pu.spin.value += dt * .0035; const W = this.wu; W.open.value = sim.wOpen || 0; W.exit.value = sim.wExit || 0; W.charge.value = sim.charge || 0; W.run.value += dt * (.12 + 1.1 * (sim.charge || 0) ** 2 + 1.5 * sim.warp); if (!sim.warp && !sim.charge) W.run.value = 0; this.tunnel.visible = (sim.charge || 0) > .01 || W.open.value > .001 && W.exit.value < .999; this.dust.visible = sim.warp < .5; /* inside the tunnel the worlds outside must not cut through its walls */ this.planet.material.depthWrite = this.moon.material.depthWrite = !this.tunnel.visible;
     const u = this.du, w = 130, m = v => ((v % w) + w) % w; u.off.value.set(m(sim.pos.x), m(sim.pos.y), m(sim.pos.z)); u.vel.value.set(0, 0, sim.speed).applyQuaternion(sim.quat); u.uScale.value = scale; u.uInside.value = inside;
     // asteroid belt, wrapped around the train and pushed clear of its line
-    const Q = this._q ??= new THREE.Quaternion(), S = this._s ??= V(), P = this._p ??= V(), mm = this._m ??= new THREE.Matrix4(), iq = this._iq ??= new THREE.Quaternion(), X = 1100, Y = 420, Z = 1100, wr = (v, r) => ((v % r) + r) % r - r / 2; iq.copy(sim.quat).invert();
+    const Q = this._q ??= new THREE.Quaternion(), S = this._s ??= V(), P = this._p ??= V(), mm = this._m ??= new THREE.Matrix4(), iq = this._iq ??= new THREE.Quaternion(), X = 1100, Y = 420, Z = 1100, wr = (v, r) => ((v % r) + r) % r - r / 2, st = this.stationPose; this._w ??= V(); iq.copy(sim.quat).invert();
     for (const im of this.rocks) { const D = im.userData.d; for (let i = 0; i < D.length; i++) { const d = D[i]; P.set(wr(d.p.x * X - sim.pos.x, X), wr(d.p.y * Y - sim.pos.y, Y), wr(d.p.z * Z - sim.pos.z, Z));
       const e = Math.max(Math.abs(P.x) / (X / 2), Math.abs(P.z) / (Z / 2), Math.abs(P.y) / (Y / 2)), fade = smooth((1 - e) * 7); P.applyQuaternion(iq); const l = Math.hypot(P.x, P.y), keep = 34 + d.s * 1.3 + (P.z < 0 ? -P.z * .12 : 0); if (l < keep * 2) { const k = (keep + l * .5) / Math.max(l, .01); P.x *= k; P.y *= k; } P.applyQuaternion(sim.quat);
-      Q.setFromAxisAngle(d.a, d.w * this.time.value).multiply(d.q); S.setScalar(d.s * fade * (1 - smooth(sim.warp)) + 1e-4); mm.compose(P, Q, S); im.setMatrixAt(i, mm); } im.instanceMatrix.needsUpdate = true; }
+      Q.setFromAxisAngle(d.a, d.w * this.time.value).multiply(d.q); let kp = 1; if (st) { this._w.copy(P).sub(st.rel); const lz = clamp(this._w.dot(st.axis), -900, 460); const dd = Math.sqrt(Math.max(0, this._w.lengthSq() - this._w.dot(st.axis) ** 2 + (this._w.dot(st.axis) - lz) ** 2)); kp = smooth((dd - 170) / 90); } S.setScalar(d.s * fade * kp * (1 - smooth(sim.warp)) + 1e-4); mm.compose(P, Q, S); im.setMatrixAt(i, mm); } im.instanceMatrix.needsUpdate = true; }
   }
 }

@@ -29,27 +29,29 @@ export function hullMaterials(U) {
     warm: new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 3.3, 1.25) }), cool: new THREE.MeshBasicMaterial({ color: new THREE.Color(5.5, 6.4, 8.5) }), red: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, .35, .15) }),
   };
 }
-// Windows: a full parallax-mapped room behind every pane (interior mapping), no geometry.
-export function windowMaterial(U) {
-  return new THREE.ShaderMaterial({ uniforms: { ...U, uSun: { value: V(0, 1, 0) }, uOn: { value: 1 } },
-    vertexShader: `attribute vec4 room;attribute vec3 tint;varying vec2 q;varying vec3 vd,vt,vN;varying vec4 vr;void main(){q=uv;vr=room;vt=tint;vec3 cam=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;vec3 d=position-cam;float s=sign(normal.x);vd=vec3(-d.z*s,d.y,-d.x*s);vN=normalize((modelMatrix*vec4(normal,0.)).xyz);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 q;varying vec3 vd,vt,vN;varying vec4 vr;uniform float uTime,uOn;${NOISE}
-     void main(){vec2 sz=vr.xy;float sd=vr.z;vec3 d=normalize(vd);d.z=max(d.z,.02);vec3 o=vec3((q-.5)*sz,0.);vec3 R=vec3(1.9,1.5,3.6);vec3 c=vec3(0.,.12,0.);
-      vec3 t3=(sign(d)*vec3(R.xy,R.z)+vec3(c.xy,0.)-o)/d;t3.z=(R.z-o.z)/d.z;float t=min(t3.x,min(t3.y,t3.z));vec3 p=o+d*t-vec3(c.xy,0.);vec3 col;vec3 wood=vec3(.46,.29,.15);
-      if(t==t3.z){vec2 u=p.xy;col=wood*(.75+.4*vn(vec3(u*vec2(2.,14.),sd)));float pan=smoothstep(.03,.0,abs(abs(fract(u.x*.75+sd)-.5)-.38));col*=1.-.45*pan;col=mix(col,vec3(.8,.5,.18),smoothstep(.03,.01,abs(u.y+.35)));
-        float px=(h11(sd*3.)-.5)*1.6;vec2 f=abs(u-vec2(px,.35))-vec2(.42,.3);float fr=max(f.x,f.y);col=mix(col,vec3(.75,.48,.16),step(fr,.05));col=mix(col,mix(vec3(.12,.2,.26),vec3(.5,.3,.16),vn(vec3(u*4.,sd*9.))),step(fr,0.));
-        float lx=(h11(sd*7.)-.5)*2.2;col+=vec3(1.4,.75,.28)*exp(-14.*dot(u-vec2(lx,.45),u-vec2(lx,.45)))*1.6;}
-      else if(t==t3.y){if(d.y>0.){col=vec3(.75,.62,.45);float L=smoothstep(.34,.30,length(vec2(p.x,p.z-1.7)));col+=vec3(3.2,2.1,1.)*L;}else{col=vec3(.30,.16,.08)*(.6+.8*step(.5,fract(p.x*1.5))*.3);}}
-      else{col=wood*.8;col=mix(col,vec3(.62,.42,.22),step(fract(p.z*.55),.25));}
-      col*=1.25-.22*p.z;vec2 e=(q-.5)*2.;
-      // furniture silhouette + curtains, on nearer layers
-      vec3 p1=o+d*(1.35/d.z);float seat=step(p1.y,-.32+.10*smoothstep(.55,.35,abs(fract(p1.x*.8+sd)-.5)));float inS=seat*step(abs(p1.x),1.9);
-      vec3 p2=o+d*(.12/d.z);float cw=.13+.05*sin(p2.y*3.+sd*5.);float cu=step(sz.x*.5-sz.x*cw*(1.+.35*smoothstep(-.4,.7,p2.y)),abs(p2.x))*step(1.,sz.x);col=mix(col,vec3(.58,.30,.13)*(.45+.55*pow(sin(p2.x*46.)*.5+.5,.7)),cu);
-      col*=vt*2.9*uOn;col+=vt*vt*.16*uOn;col=mix(col,vec3(.16,.055,.03)*vt*(.35+1.1*smoothstep(-1.,-.25,p1.y)),inS*(1.-cu)*.92);float gl=pow(1.-abs(d.z),4.);col+=vec3(.25,.33,.5)*gl*.25;float ed=smoothstep(1.,.93,abs(e.x))*smoothstep(1.,.93,abs(e.y));gl_FragColor=vec4(col*mix(.35,1.,ed),1.);}` });
+/* Windows show the real coach: every pane carries its own photograph of the finished interior, taken from that very window
+   and re-projected onto the walls, floor and ceiling of the room, so the view shifts correctly as the train goes by. */
+export const TILE = { w: 640, h: 400, cols: 4, tx: 1.36, ty: .85, inset: .3, y: 2.15, sill: .95, head: 3.35 };
+const ROOM_DIM = {}; export const roomDim = i => ROOM_DIM[CARS[i].id] ?? [8.8, 5.4, 44]; Object.assign(ROOM_DIM, { loco: [17, 10.5, 40], aquarium: [12, 7, 44], market: [13, 8.4, 44], aurora: [16, 9, 44], cabins: [10.4, 5.3, 44], garage: [24, 8.8, 64] });
+export function windowMaterial(U, i = 0) {
+  const D = roomDim(i); return new THREE.ShaderMaterial({ uniforms: { ...U, atlas: { value: null }, uHas: { value: 0 }, uOn: { value: 1 }, rows: { value: 1 }, box: { value: V(...D) } },
+    vertexShader: `attribute vec4 room;attribute vec3 tint;varying vec2 q;varying vec3 vd,vt;varying vec4 vr;void main(){q=uv;vr=room;vt=tint;vec3 cam=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;vec3 d=position-cam;float s=sign(normal.x);vd=vec3(-d.z*s,d.y,-d.x*s);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `precision highp float;varying vec2 q;varying vec3 vd,vt;varying vec4 vr;uniform sampler2D atlas;uniform float uTime,uOn,uHas,rows;uniform vec3 box;${NOISE}
+     void main(){vec2 sz=vr.xy;vec3 d=normalize(vd);d.z=max(d.z,.02);
+      // hull metres to room metres: the interior is larger than the coach around it
+      float kx=box.z/22.,ky=${((3.35 - .95) / 1.55).toFixed(4)};vec3 D=vec3(d.x*kx,d.y*ky,d.z*kx);vec3 o=vec3((q.x-.5)*sz.x*kx,(q.y-.5)*sz.y*ky,0.);
+      float W=box.x*.86,yF=-2.15,yC=box.y-2.35;float zp=vr.z;// pane centre along the room
+      float t=W/D.z;if(D.y<0.)t=min(t,(yF-o.y)/D.y);else t=min(t,(yC-o.y)/max(D.y,1e-4));float ex=(D.x>0.?box.z*.5-zp:box.z*.5+zp);t=min(t,(ex-o.x*sign(D.x))/max(abs(D.x),1e-4));
+      vec3 P=o+D*t;float dep=max(P.z,abs(P.x)/${(1.36 * .985).toFixed(4)});dep=max(dep,abs(P.y)/${(.85 * .985).toFixed(4)});vec2 n=vec2(P.x/${1.36},P.y/${.85})/max(dep,.05);n=clamp(n*.5+.5,.004,.996);
+      // past the edge of the photograph: ease over to the plain picture instead of stretching its border
+      float ov=max(abs(P.x)/1.36,abs(P.y)/.85)/max(P.z,.05);n=mix(n,clamp(vec2(.5+(q.x-.5)*.62-sign(D.x)*-.16,.5+(q.y-.5)*.80),.004,.996),smoothstep(.80,1.25,ov));
+      float id=vr.w;vec2 cell=vec2(mod(id,4.),floor(id/4.));vec2 uvA=(cell+n)/vec2(4.,rows);uvA.y=1.-uvA.y+0.;uvA.y=1.-(cell.y+1.-n.y)/rows;
+      vec3 c=texture2D(atlas,uvA).rgb;c=c*c*4.;vec3 col=mix(vt*vt*.10,c*1.55,uHas)*uOn;
+      vec2 e=abs(q-.5)*2.;float ed=smoothstep(1.,.94,e.x)*smoothstep(1.,.90,e.y);float gl=pow(1.-d.z,4.);col=col*mix(.25,1.,ed)*(1.-gl*.6)+vec3(.16,.22,.36)*gl*.35;gl_FragColor=vec4(col,1.);}` });
 }
 export class Panes { // window quads on the hull sides
   constructor() { this.p = []; this.n = []; this.u = []; this.r = []; this.t = []; this.k = 0; }
-  add(side, x, y, z, w, h, tint, sl = 0) { const s = side, c = new THREE.Color(tint), sd = (this.k++ * .618) % 1 * 40, hw = w / 2, hh = h / 2; const P = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, -hh], [hw, hh], [-hw, hh]]; for (const [a, b] of P) { this.p.push(s * (x - sl * b), y + b, z - s * a); this.n.push(s, 0, 0); this.u.push(a / w + .5, b / h + .5); this.r.push(w, h, sd, 0); this.t.push(c.r, c.g, c.b); } }
+  add(side, x, y, z, w, h, tint, sl = 0, K = 2, off = 0) { const id = this.k++, s = side, c = new THREE.Color(tint); (this.list ??= []).push({ s, z: z * K, id }); const zp = -s * (z * K + off), hw = w / 2, hh = h / 2; const P = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, -hh], [hw, hh], [-hw, hh]]; for (const [a, b] of P) { this.p.push(s * (x - sl * b), y + b, z - s * a); this.n.push(s, 0, 0); this.u.push(a / w + .5, b / h + .5); this.r.push(w, h, zp, id); this.t.push(c.r, c.g, c.b); } }
   mesh(mat) { const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); f('position', this.p, 3); f('normal', this.n, 3); f('uv', this.u, 2); f('room', this.r, 4); f('tint', this.t, 3); return new THREE.Mesh(g, mat); }
 }
 const T4 = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), typeof s === 'number' ? V(s, s, s) : s);
@@ -71,20 +73,31 @@ export function buildLoco(mats, winMat) {
   b.add('satin', latheZ([[11.9, 0], [11.9, 1.46], [12.02, 1.42], [12.08, 1.2], [12.02, 1.05], [12.0, 0]], 80).translate(0, BY, 0)); b.add('gold', torusZ(1.4, .05, 12.04, BY)); b.add('gold', torusZ(1.0, .06, 12.08, BY)); b.add('gold', torusZ(.86, .025, 12.1, BY));
   for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; b.add('gold', plain(new THREE.SphereGeometry(.036, 10, 8)), T4(Math.cos(a) * 1.2, BY + Math.sin(a) * 1.2, 12.1)); }
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); for (const k of [-1, 1]) { const g = new THREE.TorusGeometry(.17, .022, 8, 24, 4.2); b.add('gold', plain(g), T4(Math.cos(a + k * .19) * 1.19, BY + Math.sin(a + k * .19) * 1.19, 12.12, 0, 0, a + (k > 0 ? .4 : 2.2))); } b.add('gold', spike(.03, .05, .24), T4(c * 1.27, BY + s * 1.27, 12.12, 0, 0, a - Math.PI / 2)); }
-  // crystal
-  const cr = new THREE.CylinderGeometry(.42, .42, 1.0, 6, 1), ct = new THREE.ConeGeometry(.42, .62, 6), cb = ct.clone().rotateX(Math.PI); ct.translate(0, .81, 0); cb.translate(0, -.81, 0); const bc = new Bucket(); for (const g of [cr, ct, cb]) { g.scale(1, 1, .62); g.translate(0, BY, 12.18); const n = g.toNonIndexed(); n.computeVertexNormals(); n.deleteAttribute('uv'); bc.add('x', n); }
-  const crystal = bc.group({ x: new THREE.MeshPhysicalMaterial({ color: 0xe8f0ff, metalness: .1, roughness: .05, emissive: 0xbfd4ff, emissiveIntensity: .16, clearcoat: 1, envMapIntensity: 2.2, flatShading: true }) }); G.add(crystal);
+  // the great eye: a domed glass over a brass iris, with the engine's own star burning behind it
+  const eyeMat = new THREE.ShaderMaterial({ uniforms: { uTime: mats._U.uTime, sp: { value: 0 } }, vertexShader: 'varying vec2 q;varying vec3 v,n;void main(){q=position.xy/.84;n=normalize(normal);v=normalize((inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz-position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 q;varying vec3 v,n;uniform float uTime,sp;${NOISE}void main(){vec3 V=normalize(v),N=normalize(n);vec3 T=refract(-V,N,.72);float tz=max(-T.z,.25);vec2 p=q+T.xy/tz*.34,s=q+T.xy/tz*.85;float r=length(p),a=atan(p.y,p.x)+.12*sin(uTime*.4);float open=.50+.05*sin(uTime*.7)+sp*.10;const float K=.6981317;float tw=a+r*1.25;float seg=mod(tw,K)-K*.5;float poly=r*cos(mod(a+open*1.25,K)-K*.5)/cos(K*.5);
+     float id=floor(tw/K);float sh=.5+.5*sin(id*2.1+atan(V.y,V.x));vec3 brass=mix(vec3(.10,.055,.022),vec3(.62,.38,.14),.18+.45*sh*smoothstep(-.35,.35,seg))*(.45+.75*smoothstep(1.02,.45,r));brass+=vec3(1.,.72,.36)*smoothstep(.030,.004,K*.5-abs(seg))*.35;brass+=vec3(1.,.55,.20)*exp(-max(poly-open,0.)*9.)*(.55+sp*.8);
+     float sr=length(s);float f=fbm(vec3(s*3.2,uTime*.16),4),g=fbm(vec3(s*7.+f*2.,uTime*.3),3);vec3 star=mix(vec3(1.,.34,.07),vec3(1.,.86,.58),smoothstep(.34,.72,f*.6+g*.4))*(1.05+.9*smoothstep(.8,.0,sr))*(1.1+sp*.9);star*=smoothstep(1.35,.55,sr);
+     vec3 c=mix(star,brass,smoothstep(-.008,.008,poly-open));c*=1.-.8*smoothstep(.90,1.,r);float fr=pow(clamp(1.-dot(N,V),0.,1.),4.);vec3 R=reflect(-V,N);c+=mix(vec3(.06,.09,.18),vec3(.55,.62,.85),smoothstep(-.1,.7,R.y))*(.05+.55*fr);c+=vec3(1.)*smoothstep(.985,.999,dot(R,normalize(vec3(-.35,.62,.70))))*.9;gl_FragColor=vec4(c,1.);}` });
+  { const e = new THREE.SphereGeometry(.84, 64, 28, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, .36); const m = new THREE.Mesh(e, eyeMat); m.position.set(0, BY, 12.06); G.add(m); }
   // crest cowl, rising from the boiler spine to hood the great lamp
-  const cowl = [[-1.2, .22, .05, 5.62], [1.5, .34, .14, 5.78], [4.5, .46, .30, 6.05], [7.2, .60, .46, 6.36], [9.4, .74, .60, 6.68], [11.2, .86, .66, 7.0], [12.6, .92, .52, 7.34], [13.6, .80, .26, 7.62], [14.35, .34, .06, 7.78]];
+  const cowl = [[-1.2, .22, .05, 5.62], [1.5, .34, .14, 5.78], [4.5, .46, .30, 6.05], [7.2, .60, .46, 6.36], [9.4, .74, .60, 6.68], [11.2, .86, .66, 7.0], [12.5, .90, .50, 7.26], [13.15, .84, .26, 7.44], [13.6, .5, .07, 7.5]];
   b.add('black', loft(cowl.map(([z, w, h, y]) => ring(0, y, z, w, h, 2.4, 40)), { crease: .9 }));
   for (const k of [-1, 1]) { b.add('gold', tube(cowl.map(([z, w, h, y]) => V(k * (w + .01), y - .02, z)), .028, 60, 8)); }
-  b.add('gold', tube([V(0, 5.72, -1), V(0, 5.95, 1.5), V(0, 6.38, 4.5), V(0, 6.84, 7.2), V(0, 7.3, 9.4), V(0, 7.68, 11.2), V(0, 7.88, 12.6), V(0, 7.9, 13.6), V(0, 7.82, 14.3)], .035, 70, 8));
+  b.add('gold', tube([V(0, 5.72, -1), V(0, 5.95, 1.5), V(0, 6.38, 4.5), V(0, 6.84, 7.2), V(0, 7.3, 9.4), V(0, 7.68, 11.2), V(0, 7.77, 12.5), V(0, 7.72, 13.15), V(0, 7.58, 13.6)], .035, 70, 8));
   b.add('black', loft([[8.6, .12, .42, 5.98], [10.2, .16, .5, 5.95], [11.6, .15, .62, 5.72], [12.3, .1, .85, 5.3], [12.5, .04, .9, 5.1]].map(([z, w, h, y]) => ring(0, y, z, w, h, 2, 24)))); // neck
   for (const k of [-1, 1]) { b.add('gold', tube([V(k * .5, 5.65, 8.9), V(k * .46, 6.0, 10), V(k * .52, 6.12, 11), V(k * .4, 5.82, 11.9), V(k * .16, 5.2, 12.3)], .05, 40, 8)); b.add('gold', tube([V(k * .85, 5.45, 9.6), V(k * .95, 5.72, 10.6), V(k * .8, 5.98, 11.4), V(k * .55, 6.15, 12.1)], .04, 40, 8)); }
   // great headlamp
   b.add('gold', latheZ([[11.3, 0], [11.35, .34], [11.7, .56], [12.35, .66], [12.9, .69], [12.98, .74], [13.06, .72], [13.06, .60], [12.9, .56]], 48).translate(0, 6.52, 0));
-  b.add('gold', torusZ(.4, .02, 13.2, 6.52)); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4; b.add('gold', boxGeo(1.18, .025, .03, 0, 0, 0), T4(0, 6.52, 13.16, 0, 0, a)); }
-  const lens = new THREE.SphereGeometry(.6, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2); lens.rotateX(Math.PI / 2); lens.scale(1, 1, .38); lens.translate(0, 6.52, 12.92); const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.5, 1.4) }); G.add(new THREE.Mesh(lens, lampMat));
+  // stepped bezel, silvered bowl, filament and a ribbed Fresnel glass: all of it stays readable while lit
+  b.add('gold', torusZ(.70, .055, 13.05, 6.52)); b.add('steel', torusZ(.615, .022, 13.07, 6.52)); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; b.add('steel', plain(new THREE.SphereGeometry(.024, 10, 8)), T4(Math.cos(a) * .70, 6.52 + Math.sin(a) * .70, 13.11)); }
+  for (const k of [-1, 1]) b.add('gold', tube([V(k * .72, 6.72, 13.0), V(k * .86, 7.0, 12.9), V(k * .86, 7.3, 12.95), V(k * .62, 7.46, 13.3)], .03, 24, 8));
+  const lampMat = new THREE.ShaderMaterial({ uniforms: { k: { value: 1 }, uTime: mats._U.uTime }, vertexShader: 'varying vec2 q;varying vec3 v,n;void main(){q=position.xy;n=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.);v=-normalize(m.xyz);gl_Position=projectionMatrix*m;}',
+    fragmentShader: `varying vec2 q;varying vec3 v,n;uniform float k;void main(){float r=length(q)/.6;float f=max(dot(normalize(n),normalize(v)),0.);float ring=fract(r*9.);float rib=smoothstep(0.,.25,ring)*smoothstep(1.,.55,ring);float bowl=mix(1.,.42,smoothstep(.1,1.,r));
+     float fil=exp(-pow(abs(length(q*vec2(1.,1.6))/.085),2.));float spoke=.88+.12*cos(atan(q.y,q.x)*24.);
+     vec3 hot=vec3(1.,.92,.76),amb=vec3(1.,.60,.22);vec3 lit=hot*fil*3.4+hot*exp(-r*r*13.)*.85+mix(hot,amb,smoothstep(.1,.8,r))*bowl*(.16+.62*rib)*spoke*(.35+.65*f)*.86;vec3 off=vec3(.09,.11,.14)*(.4+.6*rib)+vec3(.5,.6,.75)*pow(1.-f,3.)*.5;
+     float lip=smoothstep(.93,1.,r);gl_FragColor=vec4(mix(off,lit,k)*(1.-lip*.75)+pow(1.-f,4.)*.25,1.);}` });
+  { const lens = new THREE.SphereGeometry(.6, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2); lens.rotateX(Math.PI / 2); lens.scale(1, 1, .30); const m = new THREE.Mesh(lens, lampMat); m.position.set(0, 6.52, 12.95); G.add(m); }
   // rear fins and vents
   for (const [z, h, y] of [[-3.2, 1.0, 5.55], [-1.9, .82, 5.55], [-.6, .62, 5.6]]) b.add('black', loft([[-.55, .3, h * .32], [0, .36, h], [.5, .30, h * .95], [.95, .06, h * .55]].map(([dz, w, hh]) => ring(0, y + hh * .5, z + dz, w, hh * .5 + .06, 3.4, 24))));
   for (const k of [-1, 1]) for (let i = 0; i < 6; i++) b.add('gold', boxGeo(.03, .03, .42, k * (.62 + .05 * i), 5.62 - i * .05, -2.9 + i * .52));
@@ -123,7 +136,7 @@ export function buildLoco(mats, winMat) {
   // lift canister
   b.both('gold', plain(new THREE.CylinderGeometry(.42, .5, 1.5, 32)), T4(1.95, .75, -7.1)); b.both('black', plain(new THREE.CylinderGeometry(.52, .52, .3, 32)), T4(1.95, .8, -7.1)); b.both('warm', plain(new THREE.CylinderGeometry(.34, .34, .06, 32)), T4(1.95, -.02, -7.1));
   // cab
-  carBody(b, -15, -8.7, { half: 2.24, top: 5.35, clere: false }); const pn = new Panes(); for (const s of [1, -1]) { pn.add(s, 2.27, 3.35, -11.4, 2.5, 1.65, 0xffc978); pn.add(s, 2.27, 3.35, -13.9, .8, 1.65, 0xffc978); frame(b, s, 2.27, 3.35, -11.4, 2.5, 1.65); frame(b, s, 2.27, 3.35, -13.9, .8, 1.65); }
+  carBody(b, -15, -8.7, { half: 2.24, top: 5.35, clere: false }); const pn = new Panes(); for (const s of [1, -1]) { pn.add(s, 2.27, 3.35, -11.4, 2.5, 1.65, 0xffc978, 0, 2, 10); pn.add(s, 2.27, 3.35, -13.9, .8, 1.65, 0xffc978, 0, 2, 10); frame(b, s, 2.27, 3.35, -11.4, 2.5, 1.65); frame(b, s, 2.27, 3.35, -13.9, .8, 1.65); }
   G.add(pn.mesh(winMat));
   // nameplates
   const nt = canvasTex(1024, 192, (g, w, h) => { g.fillStyle = '#08080a'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffe9bd'; g.font = '104px Marcellus, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(NAME.replace(' ', '  '), w / 2, h / 2 + 6); }); const nm = new THREE.MeshBasicMaterial({ map: nt, color: 0xffffff }); nm.color.setScalar(1.7);
@@ -138,16 +151,16 @@ export function buildLoco(mats, winMat) {
   for (const z of [-1.75, -.98, .98, 1.68]) rv.add('gold', torusZ(2.03, .05, z)); D.add(rv.group(mats)); const coreMat = new THREE.ShaderMaterial({ uniforms: { t: mats._U.uTime, e: { value: 1 } }, vertexShader: 'varying vec3 p,n;void main(){p=position;n=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p,n;uniform float t,e;${NOISE}void main(){float a=atan(p.y,p.x);float f=fbm(vec3(p.xy*1.6,p.z*1.6-t*1.5),4);float bars=.55+.45*step(.12,abs(fract(p.z*1.4)-.5));vec3 c=mix(vec3(1.,.62,.2),vec3(.9,.97,1.),smoothstep(.3,.7,f));gl_FragColor=vec4(c*(.8+2.2*f)*bars*e,1.);}` });
   const core = new THREE.Mesh(latheZ([[-1.0, 1.74], [1.0, 1.74]], 64), coreMat); D.add(core); D.position.set(0, BY - .1, -6.5); G.add(D);
   // volumetric headlight + flare
-  const beam = lightCone(mats._U, 0xffb765, 46, .55, 10.5); beam.position.set(0, 6.52, 13.1); beam.rotation.x = -.035; G.add(beam); const small = [2.76, -2.76, 3.33, -3.33].map((x, i) => { const c = lightCone(mats._U, 0xb9d2ff, 11, .28, 1.7, .32); c.position.set(x, i < 2 ? 3.02 : 1.34, i < 2 ? 10.9 : 13.7); G.add(c); return c; });
-  const flare = flareMesh(0xffc27a, 5.2); flare.position.set(0, 6.52, 13.35); G.add(flare); const fl = [2.76, -2.76, 3.33, -3.33].map((x, i) => { const f = flareMesh(0xc4d8ff, 1.5); f.position.set(x, i < 2 ? 3.02 : 1.34, i < 2 ? 11.05 : 13.85); G.add(f); return f; });
-  G.userData = { drum: D, coreMat, lampMat, beam, small, flare, fl, caps: [] };
+  const beam = lightCone(mats._U, 0xffdcae, 95, .5, 8.5, 1); beam.position.set(0, 6.52, 13.1); beam.rotation.x = -.035; G.add(beam); const small = [2.76, -2.76, 3.33, -3.33].map((x, i) => { const c = lightCone(mats._U, 0xb9d2ff, 16, .16, 1.5, .2); c.position.set(x, i < 2 ? 3.02 : 1.34, i < 2 ? 10.9 : 13.7); G.add(c); return c; });
+  const flare = flareMesh(0xffd6a0, 2.3); flare.position.set(0, 6.52, 13.3); G.add(flare); const fl = [2.76, -2.76, 3.33, -3.33].map((x, i) => { const f = flareMesh(0xc4d8ff, .9); f.position.set(x, i < 2 ? 3.02 : 1.34, i < 2 ? 11.05 : 13.85); G.add(f); return f; });
+  G.userData = { eyeMat, panes: pn.list, win: winMat, drum: D, coreMat, lampMat, beam, small, flare, fl, caps: [] };
   return G;
 }
 function lightCone(U, c, L, r0, r1, k = 1) {
   const g = new THREE.CylinderGeometry(r1, r0, L, 48, 24, true); g.translate(0, L / 2, 0); g.rotateX(Math.PI / 2);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) }, L: { value: L }, uTime: U.uTime, k: { value: k } },
     vertexShader: 'varying vec3 p,n,w;void main(){p=position;n=normalize(normalMatrix*normal);vec4 q=modelViewMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*q;}',
-    fragmentShader: `varying vec3 p,n,w;uniform vec3 c;uniform float L,uTime,k;${NOISE}void main(){float z=p.z/L;float e=pow(abs(dot(normalize(n),normalize(w))),1.7);float d=pow(1.-z,1.9)*.42+exp(-z*16.)*.6;float n=.65+.7*vn(vec3(p.xy*.35,p.z*.12-uTime*1.2));gl_FragColor=vec4(c*e*d*n*k*.62,1.);}` })); m.renderOrder = 8; m.frustumCulled = false; return m;
+    fragmentShader: `varying vec3 p,n,w;uniform vec3 c;uniform float L,uTime,k;${NOISE}void main(){float z=p.z/L;float e=pow(abs(dot(normalize(n),normalize(w))),3.2);float d=pow(1.-z,2.6)*.13+exp(-z*22.)*.34;float n=.65+.7*vn(vec3(p.xy*.35,p.z*.12-uTime*1.2));gl_FragColor=vec4(c*e*d*n*k*.62,1.);}` })); m.renderOrder = 8; m.frustumCulled = false; return m;
 }
 function flareMesh(c, s) { // camera-facing anamorphic flare, fades off-axis
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) }, s: { value: s }, k: { value: 1 }, uS: { value: 1 } },
@@ -172,14 +185,14 @@ function frame(b, s, x, y, z, w, h) { // gilded window surround
 const LAYOUT = { // window rhythm per coach: [z, w, h, y?]
   std: [[-9.3, .5], [-7.4, 1.7], [-4.95, 1.7], [-2.5, 1.7], [0, 1.7], [2.5, 1.7], [4.95, 1.7], [7.4, 1.7], [9.3, .5]], wide: [[-8.6, 2.6], [-5.2, 2.9], [-1.75, 2.9], [1.75, 2.9], [5.2, 2.9], [8.6, 2.6]],
   small: [[-9, .6], [-6.6, 1.1], [-5, 1.1], [-2.6, 1.1], [-1, 1.1], [1, 1.1], [2.6, 1.1], [5, 1.1], [6.6, 1.1], [9, .6]], slit: [[-9, .4], [-7, .4], [-5, .4], [-3, .4], [-1, .4], [1, .4], [3, .4], [5, .4], [7, .4], [9, .4]], none: [[-9.4, .5], [9.4, .5]] };
-export const EXT_LAYOUT = { parlor: 'wide', dining: 'std', cabins: 'small', suite: 'std', observatory: 'wide', cinema: 'none', onsen: 'wide', library: 'std', club: 'slit', garage: 'none' };
+export const EXT_LAYOUT = { parlor: 'wide', dining: 'std', cabins: 'std', suite: 'std', observatory: 'wide', cinema: 'none', onsen: 'wide', library: 'std', club: 'std', aquarium: 'wide', market: 'std', aurora: 'wide', garage: 'std' };
 export function buildCoach(i, mats, winMat) {
-  const G = new THREE.Group(), b = new Bucket(), id = CARS[i].id, H = COACH_L / 2, half = 2.2, last = i === COACHES, dome = id === 'observatory' || id === 'onsen'; const r = rng(100 + i);
+  const G = new THREE.Group(), b = new Bucket(), id = CARS[i].id, H = COACH_L / 2, half = 2.2, last = i === COACHES, dome = id === 'observatory' || id === 'onsen' || id === 'aurora'; const r = rng(100 + i);
   carBody(b, -H, H, { half, clere: !dome, top: 5.05 });
-  const pn = new Panes(), lay = LAYOUT[EXT_LAYOUT[id]], wy = 3.12, wh = 1.55, tint = CARS[i].tint;
-  for (const s of [1, -1]) { for (const [z, w] of lay) { pn.add(s, half + .035, wy, z, w, wh, tint); frame(b, s, half + .035, wy, z, w, wh); }
+  const pn = new Panes(), lay = LAYOUT[EXT_LAYOUT[id]], wy = 3.12, wh = 1.55, tint = CARS[i].tint, K = roomDim(i)[2] / 22;
+  for (const s of [1, -1]) { for (const [z, w] of lay) { pn.add(s, half + .035, wy, z, w, wh, tint, 0, K); frame(b, s, half + .035, wy, z, w, wh); }
     for (let k = 0; k < lay.length - 1; k++) { const [a, aw] = lay[k], [c, cw] = lay[k + 1], z = ((a + aw / 2) + (c - cw / 2)) / 2; if (c - a > 4) continue; b.add('black', boxGeo(.1, 2.5, .22, s * (half + .06), 3.05, z)); b.add('gold', boxGeo(.03, 2.4, .035, s * (half + .115), 3.05, z)); b.add('gold', spike(.16, .1, .05), T4(s * (half + .13), 4.22, z, 0, 0, 0)); }
-    if (id === 'cinema' || id === 'garage') { for (let k = 0; k < 4; k++) { const z = -6.4 + k * 4.27; for (const kz of [-1, 1]) b.add('gold', boxGeo(.035, 1.9, .035, s * (half + .06), 3.05, z + kz * 1.75)); for (const ky of [-1, 1]) b.add('gold', boxGeo(.035, .035, 3.5, s * (half + .06), 3.05 + ky * .95, z)); if (id === 'garage') for (let q = 0; q < 7; q++) b.add('satin', boxGeo(.05, .16, 3.35, s * (half + .055), 2.3 + q * .25, z)); else b.add('gold', spike(.5, .5, .05), T4(s * (half + .06), 3.05, z)); } }
+    if (id === 'cinema') { for (let k = 0; k < 4; k++) { const z = -6.4 + k * 4.27; for (const kz of [-1, 1]) b.add('gold', boxGeo(.035, 1.9, .035, s * (half + .06), 3.05, z + kz * 1.75)); for (const ky of [-1, 1]) b.add('gold', boxGeo(.035, .035, 3.5, s * (half + .06), 3.05 + ky * .95, z)); b.add('gold', spike(.5, .5, .05), T4(s * (half + .06), 3.05, z)); } }
     // skirt pods: levitators glowing at the belly
     for (const z of [-7.6, 7.6]) { b.add('black', loft([[-2.1, .05, .05], [-1.2, .34, .28], [0, .42, .34], [1.2, .34, .28], [2.1, .05, .05]].map(([dz, w, h]) => ring(s * 1.75, .55, z + dz, w, h, 2.3, 24)), { crease: .8 })); b.add('gold', tube([V(s * 2.05, .56, z - 1.8), V(s * 2.2, .56, z), V(s * 2.05, .56, z + 1.8)], .03, 24, 8)); b.add('warm', boxGeo(.34, .03, 1.7, s * 1.75, .2, z)); for (const q of [-.55, 0, .55]) b.add('gold', plain(new THREE.TorusGeometry(.4, .028, 8, 32)), T4(s * 1.75, .55, z + q, 0, 0, 0, V(1.05, .88, 1))); }
     b.add('gold', tube([V(s * 1.2, .5, -10), V(s * 1.45, .42, -5.4), V(s * 1.45, .4, 0), V(s * 1.45, .42, 5.4), V(s * 1.2, .5, 10)], .075, 60, 10)); b.add('steel', tube([V(s * .95, .5, -10), V(s * 1.1, .36, -5), V(s * 1.1, .34, 5), V(s * .95, .5, 10)], .06, 60, 8)); b.add('satin', boxGeo(.7, .42, 3.4, s * .85, .44, -1.5 + r() * 3));
@@ -197,21 +210,23 @@ export function buildCoach(i, mats, winMat) {
   // number plate
   const nt = canvasTex(512, 96, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#ffdf9e'; g.font = '56px Marcellus, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(CARS[i].name, w / 2, h / 2 + 3); }), nm = new THREE.MeshBasicMaterial({ map: nt, transparent: true, color: new THREE.Color(1.5, 1.5, 1.5), depthWrite: false });
   for (const s of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, .356), nm); m.position.set(s * (half + .13), 2.08, -.9); m.rotation.y = s * Math.PI / 2; G.add(m); }
-  G.add(b.group(mats)); const C = caps.group(mats); G.add(C); const P = pn.mesh(winMat); G.add(P); G.userData = { caps: C, half }; return G;
+  G.add(b.group(mats)); const C = caps.group(mats); G.add(C); const P = pn.mesh(winMat); G.add(P); G.userData = { caps: C, half, panes: pn.list, win: winMat }; return G;
 }
 
 export class Train {
   constructor(sim, streamU) {
     this.sim = sim; this.group = new THREE.Group(); const U = { uTime: streamU.uTime, uEnergy: streamU.uEnergy, uScale: streamU.uScale };
-    const mats = this.mats = hullMaterials(U); mats._U = U; this.win = windowMaterial(U); this.lampOn = true; this.lampK = 1; this.spin = 0;
-    this.cars = []; const L = buildLoco(mats, this.win); L.matrixAutoUpdate = false; this.loco = L; this.cars.push(L); this.group.add(L);
-    for (let i = 1; i <= COACHES; i++) { const c = buildCoach(i, mats, this.win); this.cars.push(c); this.group.add(c); }
+    const mats = this.mats = hullMaterials(U); mats._U = U;  this.lampOn = true; this.lampK = 1; this.spin = 0;
+    this.cars = []; const L = buildLoco(mats, windowMaterial(U, 0)); L.matrixAutoUpdate = false; this.loco = L; this.cars.push(L); this.group.add(L);
+    for (let i = 1; i <= COACHES; i++) { const c = buildCoach(i, mats, windowMaterial(U, i)); this.cars.push(c); this.group.add(c); }
   }
+  /** Fit the window photographs, coach by coach, as they arrive. */
+  loadWindows(ani = 4) { const L = new THREE.TextureLoader(); this.cars.forEach((c, i) => L.load(`assets/windows/${CARS[i].id}.webp`, t => { t.anisotropy = ani; t.colorSpace = THREE.NoColorSpace; const m = c.userData.win.uniforms; m.atlas.value = t; m.rows.value = Math.ceil(c.userData.panes.length / 4); m.uHas.value = 1; }, undefined, () => { })); }
   setEnv(t) { for (const k of ['black', 'satin', 'gold', 'steel']) { this.mats[k].envMap = t; this.mats[k].needsUpdate = true; } this.group.traverse(o => { if (o.isMesh && o.material.isMeshPhysicalMaterial && !o.material.envMap) { o.material.envMap = t; o.material.needsUpdate = true; } else if (o.isMesh && o.material.isMeshPhysicalMaterial) o.material.envMap = t; }); this.env = t; }
   setEnvRotation(e) { this.group.traverse(o => { if (o.isMesh && o.material.envMapRotation) o.material.envMapRotation.copy(e); }); }
   update(dt) {
-    const s = this.sim; this.cars.forEach((c, i) => s.coach(coachS(i), i ? COACH_L / 2 : LOCO_HALF - 1, c)); const d = this.loco.userData; this.spin += dt * (.25 + s.speed * .035 + s.warp * 9 + (s.charge || 0) * 6); d.drum.rotation.z = this.spin; d.coreMat.uniforms.e.value = .75 + s.speed / 90 + s.boost * .6 + (s.charge || 0) * 3 + s.warp * 2;
-    this.lampK = damp(this.lampK, this.lampOn ? 1 : 0, 7, dt); const k = this.lampK, fl = .96 + .04 * Math.sin(s.time * 23); d.beam.material.uniforms.k.value = k * fl; d.beam.visible = k > .01; d.flare.material.uniforms.k.value = k * fl; d.lampMat.color.setRGB(5 * k + .25, 3.5 * k + .16, 1.4 * k + .06); d.small.forEach(c => { c.material.uniforms.k.value = .32 * k; }); d.fl.forEach(f => { f.material.uniforms.k.value = .8 * k; }); this.mats.cool.color.setRGB(.15 + 5.4 * k, .18 + 6.2 * k, .22 + 8.2 * k);
+    const s = this.sim; this.cars.forEach((c, i) => s.coach(coachS(i), i ? COACH_L / 2 : LOCO_HALF - 1, c)); const d = this.loco.userData; this.spin += dt * (.25 + s.speed * .035 + s.warp * 9 + (s.charge || 0) * 6); d.drum.rotation.z = this.spin; d.coreMat.uniforms.e.value = .75 + s.speed / 90 + s.boost * .8 + s.over * .5 + (s.charge || 0) * 3 + s.warp * 2;
+    d.eyeMat.uniforms.sp.value = Math.min(1.5, s.speed / 260 + s.boost * .5); this.lampK = damp(this.lampK, this.lampOn ? 1 : 0, 7, dt); const k = this.lampK, fl = .96 + .04 * Math.sin(s.time * 23); d.beam.material.uniforms.k.value = k * fl; d.beam.visible = k > .01; d.flare.material.uniforms.k.value = k * fl * .2; d.lampMat.uniforms.k.value = k * fl; d.small.forEach(c => { c.material.uniforms.k.value = .2 * k; }); d.fl.forEach(f => { f.material.uniforms.k.value = .5 * k; }); this.mats.cool.color.setRGB(.15 + 5.4 * k, .18 + 6.2 * k, .22 + 8.2 * k);
   }
   flareScale(s) { const d = this.loco.userData; d.flare.material.uniforms.uS.value = s; d.fl.forEach(f => f.material.uniforms.uS.value = s); }
 }
